@@ -1,0 +1,148 @@
+import { Link } from "react-router-dom";
+import { BarChart3, TrendingUp, FileSearch, ArrowRight, Loader2 } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { mockAnalyses } from "@/data/mockAnalyses";
+import ScoreBadge from "@/components/ScoreBadge";
+import { motion } from "framer-motion";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { AnalysisResult, getFitLevel } from "@/types/analysis";
+
+function mapDbToAnalysis(row: any): AnalysisResult {
+  return {
+    id: row.id,
+    companyName: row.company_name,
+    summary: row.summary || [],
+    description: row.description || "",
+    totalScore: row.total_score,
+    fitLevel: row.fit_level as any,
+    scoreBreakdown: row.score_breakdown as any,
+    strengths: row.strengths || [],
+    risks: row.risks || [],
+    missingInfo: row.missing_info || [],
+    recommendation: row.recommendation as any,
+    pillar: row.pillar as any,
+    subSector: row.sub_sector || "",
+    geography: row.geography || "",
+    revenue: row.revenue || "",
+    stage: row.stage || "",
+    analyzedAt: row.analyzed_at,
+    tags: row.tags || [],
+    businessModel: row.business_model || [],
+    ciflo: row.ciflo || "",
+    revenueAbove1m: row.revenue_above_1m || false,
+    technologyDescription: row.technology_description || "",
+    fundraisingAmount: row.fundraising_amount || "",
+    useOfFunds: (row.use_of_funds as any) || [],
+    website: row.website || "",
+    logoUrl: row.logo_url || "",
+    foundedYear: row.founded_year || "",
+    recentNews: row.recent_news || [],
+  };
+}
+
+export default function Dashboard() {
+  const { data: dbAnalyses, isLoading } = useQuery({
+    queryKey: ["analyses"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("analyses")
+        .select("*")
+        .order("analyzed_at", { ascending: false });
+      if (error) throw error;
+      return (data || []).map(mapDbToAnalysis);
+    },
+  });
+
+  // Combine DB analyses with mock data as fallback
+  const allAnalyses = [...(dbAnalyses || []), ...mockAnalyses];
+  // Deduplicate by id
+  const analyses = allAnalyses.filter(
+    (a, i, arr) => arr.findIndex((b) => b.id === a.id) === i
+  );
+
+  const totalAnalyzed = analyses.length;
+  const avgScore = totalAnalyzed > 0 ? Math.round(analyses.reduce((s, a) => s + a.totalScore, 0) / totalAnalyzed) : 0;
+  const strongFits = analyses.filter((a) => a.fitLevel === "strong").length;
+
+  const stats = [
+    { label: "Decks Analyzed", value: totalAnalyzed, icon: FileSearch },
+    { label: "Average Score", value: avgScore, icon: BarChart3 },
+    { label: "Strong Fits", value: strongFits, icon: TrendingUp },
+  ];
+
+  return (
+    <div className="p-8 max-w-6xl">
+      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+        <h1 className="text-2xl font-bold text-foreground mb-1">Dashboard</h1>
+        <p className="text-sm text-muted-foreground mb-8">Circular Innovation Fund — Deal Screening Overview</p>
+      </motion.div>
+
+      <div className="grid grid-cols-3 gap-4 mb-8">
+        {stats.map((stat, i) => (
+          <motion.div key={stat.label} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1 }}>
+            <Card>
+              <CardContent className="p-5 flex items-center gap-4">
+                <div className="h-10 w-10 rounded-lg bg-accent flex items-center justify-center">
+                  <stat.icon className="h-5 w-5 text-primary" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-foreground">{stat.value}</p>
+                  <p className="text-xs text-muted-foreground">{stat.label}</p>
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+        ))}
+      </div>
+
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-lg font-semibold text-foreground">Recent Analyses</h2>
+        <Link to="/upload" className="text-sm text-primary font-medium flex items-center gap-1 hover:underline">
+          Analyze New Deck <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+
+      {isLoading ? (
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {analyses.map((analysis, i) => (
+            <motion.div key={analysis.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 + i * 0.08 }}>
+              <Link to={`/analysis/${analysis.id}`}>
+                <Card className="hover:shadow-md transition-shadow cursor-pointer">
+                  <CardContent className="p-4 flex items-center justify-between">
+                    <div className="flex items-center gap-4 flex-1 min-w-0">
+                      {analysis.logoUrl && (
+                        <img
+                          src={analysis.logoUrl}
+                          alt=""
+                          className="h-8 w-8 rounded object-contain bg-white border p-0.5 shrink-0"
+                          onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-semibold text-foreground truncate">{analysis.companyName}</p>
+                        <p className="text-xs text-muted-foreground truncate">{analysis.pillar} · {analysis.subSector}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <div className="text-right hidden sm:block">
+                        <p className="text-xs text-muted-foreground">{analysis.geography}</p>
+                        <p className="text-xs text-muted-foreground">{analysis.revenue}</p>
+                      </div>
+                      <ScoreBadge score={analysis.totalScore} level={analysis.fitLevel} />
+                      <span className="text-xs font-medium text-muted-foreground px-2 py-1 rounded bg-muted">{analysis.recommendation}</span>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            </motion.div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
